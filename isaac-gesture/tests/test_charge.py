@@ -25,6 +25,24 @@ class ThumbRelease(unittest.TestCase):
         self.k.apply(keys,pulses,t,.08)
         return set(self.k.held)
 
+    def test_brake_independent(self):
+        def step(t,raised,rot=0):
+            left=[(x-400,y,z) for x,y,z in shot(raised,rot)]
+            return self.c.step({'Left':left,'Right':shot()},t)[0]
+        step(0,False)
+        self.assertEqual(step(.1,False),{'W','UP'})
+        step(.13,True)
+        self.assertEqual(step(.17,True),{'UP'})
+        self.assertEqual(step(.22,True,math.pi/2),{'UP'})
+        self.assertEqual(step(.25,False,math.pi/2),{'UP'})
+        self.assertEqual(step(.33,False,math.pi/2),{'D','UP'})
+
+    def test_both_thumbs(self):
+        h={'Left':[(x-400,y,z) for x,y,z in shot(True)],'Right':shot(True)}
+        self.c.step(h,0)
+        self.assertEqual(self.c.step(h,.1),(set(),[]))
+        self.assertTrue(self.c.charge.locked and self.c.brake.locked)
+
     def test_release_and_recharge(self):
         self.frame(0,shot())
         self.assertEqual(self.frame(.1,shot()),{'W','UP'})

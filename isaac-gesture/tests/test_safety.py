@@ -72,6 +72,17 @@ class SafetyTests(unittest.TestCase):
         self.s.submit({'W'},[],self.s.snapshot()[2],time.perf_counter())
         self.assertIn('W',self.s.snapshot()[3])
 
+    def test_exit_animation_survives_following_frame(self):
+        self.arm()
+        with self.s.lock:
+            def send(keys,mode):
+                self.s.submit(set(),keys,self.s.epoch,time.perf_counter(),fun=mode)
+            send(['KP1','KP2'],True)
+            send(['KP8'],False)
+            send([],False)
+            self.assertEqual(self.s.keys.held,{'KP0','KP8'})
+            self.assertFalse(self.s.keys.pending)
+
     def test_starts_paused(self):
         self.s.submit({'W'},['E'],0,time.perf_counter())
         self.assertFalse(self.s.backend.events)

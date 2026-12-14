@@ -286,7 +286,7 @@ def main():
                         diagnostics.emit('peace_trigger',key=key,side=side,quality=report['peace_quality'],
                             target_ms=report['target_ms'],confirm_ms=report['elapsed_ms'],
                             started=controller.stable[side].since)
-                safety.submit(desired, pulses, epoch, captured_at,tracking_ok=tracking_ok)
+                safety.submit(desired, pulses, epoch, captured_at,tracking_ok=tracking_ok,fun=controller.fun)
                 pipeline_ms=(time.perf_counter()-captured_at)*1000
                 if now-last_metrics>=1:
                     diagnostics.emit('timing',capture_fps=round(cap.capture_fps,1),processing_fps=round(fps,1),
@@ -318,9 +318,12 @@ def main():
                     h,w=frame.shape[:2]
                 lines = [f'{"LIVE" if args.live else "SAFE / NO INPUT"} | {"ENABLED" if enabled else safety.reason} | FPS {fps:.1f}',
                          hotkey+': pause | '+('Ctrl+Alt+H / ' if safety.preview_hotkey else '')+'T: hide | Esc: exit', f'Keys: {", ".join(held) or "-"}']
-                labels = { 'Left': ['R','DR','D','DL','L','UL','U','UR'], 'Right': ['R','D','L','U'] }
+                labels = { 'Left': ['R','DR','D','DL','L','UL','U','UR'], 'Right': ['R','DR','D','DL','L','UL','U','UR'] }
                 for side, (raw, stable, direction) in controller.display.items():
-                    lines.append(f'{side}: {raw} -> {stable} | {labels[side][direction] if direction is not None else "-"}')
+                    hint=labels[side][direction] if direction is not None else '-'
+                    if side=='Right':
+                        hint+=' [8-way keys]'
+                    lines.append(f'{side}: {raw} -> {stable} | {hint}')
                 for i, line in enumerate(lines):
                     cv2.putText(frame, line, (10,22+i*23), cv2.FONT_HERSHEY_SIMPLEX, .48, (0,0,0), 3)
                     cv2.putText(frame, line, (10,22+i*23), cv2.FONT_HERSHEY_SIMPLEX, .48, (255,255,255), 1)
@@ -350,7 +353,7 @@ def main():
                 if now>=next_panel:
                     timing_text=f'推理 {infer_ms:.0f}ms / 处理 {pipeline_ms:.0f}ms'
                     next_panel=now+.25
-                preview[:,w:]=panel.render(height,('小指 Ctrl  ' if 'LCTRL' in held else '')+(controller.special_status or controller.heart_detector.status),not args.live,
+                preview[:,w:]=panel.render(height,('娱乐开 ' if controller.fun else '普通模式 ')+('小指 Ctrl  ' if 'LCTRL' in held else '')+(controller.special_status or controller.heart_detector.status),not args.live,
                                           roles.status,status,timing_text,cfg['controls_only'])
                 preview[h:h+142,:w]=panel.report_image(w,controller.reports,now)
                 # Win32 HighGUI maps mouse events to the submitted bitmap.

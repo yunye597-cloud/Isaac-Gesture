@@ -42,6 +42,11 @@ mod:AddCallback(ModCallbacks.MC_POST_UPDATE,function()
     local player=Isaac.GetPlayer(0)
     if pressed(Keyboard.KEY_KP_7) then player:AnimateHappy() end
     if pressed(Keyboard.KEY_KP_8) then player:AnimateSad() end
+    if pressed(Keyboard.KEY_KP_ADD) and not used:find("A",1,true) then
+        player:UseCard(Card.CARD_SOUL_AZAZEL, UseFlag.USE_NOANIM)
+        used=used.."A"
+        save()
+    end
     if pressed(Keyboard.KEY_KP_9) and not used:find("9",1,true) then
         player:UseActiveItem(CollectibleType.COLLECTIBLE_DATAMINER,UseFlag.USE_NOANIM,-1)
         used=used.."9"

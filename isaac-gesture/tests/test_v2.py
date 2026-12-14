@@ -48,11 +48,13 @@ class HeartTests(unittest.TestCase):
         c=Controller(copy.deepcopy(CFG)); h=heart_hands()
         self.assertEqual(c.step(h,0),(set(),[]))
         self.assertEqual(c.step(h,.1)[1],[])
-        self.assertEqual(c.step(h,.3),(set(),['SPACE']))
+        self.assertEqual(c.step(h,.3),(set(),['KP7']))
+        self.assertTrue(c.fun)
         self.assertEqual(c.step(h,2)[1],[])
         c.step({},2.1); c.step({},2.4)
         c.step(h,3)
-        self.assertEqual(c.step(h,3.3)[1],['SPACE'])
+        self.assertEqual(c.step(h,3.3)[1],['KP8'])
+        self.assertFalse(c.fun)
 
     def test_no_proximity_guard_for_move_and_shoot(self):
         c=Controller(copy.deepcopy(CFG))
@@ -80,8 +82,8 @@ class ContinuityTests(unittest.TestCase):
         self.c.step({'Left':hand()},0)
         self.assertEqual(self.c.step({'Left':hand()},.1)[0],{'W'})
 
-    def test_one_lost_frame_bridged_but_timeout_releases(self):
-        self.assertEqual(self.c.step({},.12)[0],{'W'})
+    def test_both_hands_absent_releases_immediately(self):
+        self.assertEqual(self.c.step({},.12)[0],set())
         self.assertEqual(self.c.step({},.16)[0],set())
 
     def test_explicit_fist_releases_immediately(self):

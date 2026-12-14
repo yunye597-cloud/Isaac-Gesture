@@ -10,6 +10,7 @@ def pinky(p):
 class Bridge(unittest.TestCase):
     def run_pose(self,h):
         c=Controller(dict(CFG,game_bridge=True))
+        c.fun=True
         c.step(h,0)
         result=c.step(h,.55)
         self.assertFalse(c.step(h,1.6)[1])
@@ -22,13 +23,12 @@ class Bridge(unittest.TestCase):
         p=h['Right']
         for j in range(1,4):
             p[17+j]=(p[17][0],p[17][1]-25*j,0)
-        self.assertEqual(self.run_pose(h),({'LCTRL'},['SPACE']))
+        self.assertEqual(self.run_pose(h),(set(),['KP8']))  # run_pose starts in entertainment mode
 
     def test_key_order(self):
         b=Recorder()
         k=KeyState(b)
-        k.bridge_active='SPACE'
-        k.apply({'LCTRL','UP'},['SPACE'],0,.08)
+        k.apply({'LCTRL','UP','KP0','SPACE'},[],0,.08)
         self.assertEqual(k.held,{'LCTRL','UP','SPACE','KP0'})
         self.assertLess(b.events.index(('LCTRL',True)),b.events.index(('SPACE',True)))
         k.apply({'UP'},[],.1,.08)
@@ -54,3 +54,22 @@ class Bridge(unittest.TestCase):
             self.assertEqual(self.run_pose({side:heart}),(set(),[h]))
         self.assertEqual(self.run_pose({'Left':hand('open')}),(set(),['KP6']))
         self.assertEqual(self.run_pose({'Left':hand('open'),'Right':hand('open',offset=25)}),(set(),['KP5']))
+
+    def test_ctrl_side_view(self):
+        c=Controller(CFG)
+        p=hand('none')
+        p[18:21]=[(27,-90,0),(47,-100,0),(67,-110,0)]
+        h={'Right':p}
+        self.assertEqual(c.step(h,0)[0],set())
+        self.assertEqual(c.step(h,.07)[0],{'LCTRL'})
+        self.assertEqual(c.step({},.08)[0],set())
+
+    def test_solo_pinky_cancels_previous_shot(self):
+        c=Controller(CFG)
+        h={'Right':pinky(hand())}
+        c.step(h,0)
+        self.assertEqual(c.step(h,.1)[0],{'LCTRL','UP'})
+        p=pinky(hand())
+        p[8]=(-5,-112,0)
+        self.assertEqual(c.step({'Right':p},.12)[0],{'LCTRL'})
+        self.assertEqual(c.step({'Right':hand('none')},.14)[0],set())

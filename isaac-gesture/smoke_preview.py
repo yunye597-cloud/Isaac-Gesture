@@ -38,7 +38,11 @@ class Detector:
         elif self.n<165:poses=[]
         elif self.n<190:poses=[hand(offset=-150),hand(offset=150)]
         elif self.n<220:poses=tee()
-        elif self.n<240:poses=[]
+        elif self.n<230:poses=[]
+        elif self.n<243:
+            p=hand(offset=-150)
+            p[17:]=hand('open',offset=-150)[17:]
+            poses=[p]
         else:poses=list(heart_hands().values())
         hands=[[SimpleNamespace(x=(x+320)/640,y=(y+260)/480,z=z/640) for x,y,z in p] for p in poses]
         # Simulate mirrored handedness for acquisition.
@@ -77,4 +81,4 @@ for key,down in events:
     if down:active.add(key)
     else:active.discard(key)
 assert not active,active
-print('PASS: automatic roles -> W/UP -> both hands absent >2s -> automatic W/UP recovery -> heart once -> clean exit; NO REAL INPUT')
+print('PASS: automatic roles -> W/UP -> both hands absent >2s -> automatic W/UP recovery -> left pinky Space then heart -> clean exit; NO REAL INPUT')

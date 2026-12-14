@@ -55,7 +55,7 @@ class SliderPanel:
                 x=25+round(290*self.values[name]/100)
                 d.line((25,y,x,y),fill=(50,175,235),width=6)
                 d.ellipse((x-8,y-8,x+8,y+8),fill=(100,210,255))
-            for y,text in [(310,'主动：双手心 / 念力用左掌'),(340,heart_status),
+            for y,text in [(310,'左小指主动 / 双手心切换模式'),(340,heart_status),
                            (380,'手部身份：'),(410,role_status),
                            (495,input_status),(530,'调试模式：不会控制游戏' if dry_run else '游戏模式：仅游戏前台发送按键'),
                            (565,'仅移动射击  '+timing if controls_only else timing)]:

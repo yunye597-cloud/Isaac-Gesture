@@ -11,7 +11,7 @@ SCAN = {'W':0x11, 'A':0x1e, 'S':0x1f, 'D':0x20, 'Q':0x10, 'E':0x12,
 SCAN.update({'R':0x13,'T':0x14,'Y':0x15,'U':0x16,'I':0x17,'O':0x18,'P':0x19,
              'F':0x21,'G':0x22,'H':0x23,'J':0x24,'K':0x25,'L':0x26,
              'Z':0x2c,'X':0x2d,'C':0x2e,'V':0x2f,'B':0x30,'N':0x31,'M':0x32})
-SCAN.update({'KP0':0x52,'KP1':0x4f,'KP2':0x50,'KP3':0x51,'KP4':0x4b,'KP5':0x4c,'KP6':0x4d,'KP7':0x47,'KP8':0x48,'KP9':0x49,'KPD':0x53})
+SCAN.update({'KP0':0x52,'KP1':0x4f,'KP2':0x50,'KP3':0x51,'KP4':0x4b,'KP5':0x4c,'KP6':0x4d,'KP7':0x47,'KP8':0x48,'KP9':0x49,'KPD':0x53,'KPA':0x4e})
 EXTENDED = {'UP', 'DOWN', 'LEFT', 'RIGHT'}
 
 
@@ -150,10 +150,9 @@ class Safety:
         self.backend = Backend(dry_run)
         self.diagnostics=diagnostics
         self.backend.diagnostics=diagnostics
+        self.was_fun=False
         self.keys = KeyState(self.backend, cfg['keys']['shoot'].values(),
                              cfg.get('shoot_overlap_seconds',.020))
-        if cfg.get('game_bridge'):
-            self.keys.bridge_active=cfg['keys']['active']
         self.lock = threading.RLock()
         self.stop = threading.Event()
         self.preview_toggle=threading.Event()
@@ -323,7 +322,7 @@ class Safety:
             self.epoch+=1
             self.keys.release()
 
-    def submit(self, desired, pulses, epoch, captured_at, tracking_ok=True):
+    def submit(self, desired, pulses, epoch, captured_at, tracking_ok=True, fun=False):
         with self.lock:
             if self.error:
                 raise RuntimeError(self.error)
@@ -331,6 +330,13 @@ class Safety:
             self.tracking_ready=tracking_ok
             # Recheck focus at the point of injection, not just in the watchdog.
             if self.allowed and self.gate_reason()=='READY' and epoch == self.epoch:
+                # Clear old mode actions once, before queuing the exit animation.
+                if self.was_fun and not fun:
+                    self.keys.pending=[item for item in self.keys.pending if not item[0].startswith('KP')]
+                    for key in list(self.keys.pulses):
+                        if key.startswith('KP'):
+                            del self.keys.pulses[key]
+                self.was_fun=fun
                 self.keys.apply(desired, pulses, time.perf_counter(), self.cfg['pulse_seconds'])
             else:
                 self.keys.release()

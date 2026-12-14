@@ -111,7 +111,7 @@ class Direction:
         self.vector = None
         self.sector = None
 
-    def update(self, vector, count, alpha, margin, fast_degrees=None):
+    def update(self, vector, count, alpha, margin, fast_degrees=None, outward=None):
         length = math.hypot(*vector)
         if length < 1e-6:
             return None
@@ -124,6 +124,15 @@ class Direction:
         self.vector = v if self.vector is None else tuple(alpha*x+(1-alpha)*y for x, y in zip(v, self.vector))
         deg = math.degrees(math.atan2(self.vector[1], self.vector[0])) % 360
         step = 360/count
+        # The outer horizontal wins over the previous diagonal's hysteresis.
+        if count==8 and outward is not None:
+            off=abs((deg-outward*step+180)%360-180)
+            limit=step/2+10
+            if self.sector==outward:
+                limit+=min(margin,5)
+            if off<=limit+1e-9:
+                self.sector=outward
+                return outward
         if self.sector is not None:
             delta = abs((deg-self.sector*step+180) % 360-180)
             if delta < step/2+margin:
@@ -172,6 +181,57 @@ def finger_heart(p,scale,folded,straight):
             and p[2][1]-p[4][1]>.22*scale
             and abs(p[4][1]-p[8][1])<.42*scale
             and (crossed or gap<.40))
+
+
+def active_pinky(p, held=False):
+    ring,a,b=finger_shape(p,13)
+    reach,c,d=finger_shape(p,17)
+    scale=max(1,distance(p[0],p[9]),distance(p[5],p[17]))
+    gap=distance(p[16],p[20])/scale
+    if held:
+        return reach>.87 and min(c,d)>140 and (ring<.83 or min(a,b)<130) and gap>.42
+    return reach>.92 and min(c,d)>150 and (ring<.73 or min(a,b)<120) and gap>.55
+
+
+class ActivePinky:
+    def __init__(self):
+        self.start=None
+        self.last=-1
+        self.held=False
+
+    def update(self,p,now):
+        if now-self.last>.12:
+            self.start=None
+            self.held=False
+        self.last=now
+        if p is None or not active_pinky(p,self.held):
+            self.start=None
+            self.held=False
+        elif self.start is None:
+            self.start=now
+        elif now-self.start>=.08:
+            self.held=True
+        return self.held
+
+
+def ctrl_candidate(p,held=False):
+    # In a side view the pinky can appear bent even while isolated.
+    index,middle,ring,little=[finger_shape(p,m) for m in (5,9,13,17)]
+    folded=lambda f: f[0]<.73 or min(f[1:])<112
+    if not folded(ring):
+        return False
+    scale=max(1,distance(p[0],p[9]),distance(p[5],p[17]))
+    gap=distance(p[16],p[20])/scale
+    reach=little[0]
+    bend=min(little[1:])
+    if gap<(.40 if held else .50):
+        return False
+    if reach>.87 and bend>145:
+        return True
+    if not (folded(index) and folded(middle)):
+        return False
+    return (reach>=(.70 if held else .76) and bend>=(105 if held else 115)
+            and bend-min(ring[1:])>18 and distance(p[17],p[20])/scale>.55)
 
 
 def extra_pose(p):
@@ -269,13 +329,13 @@ class ChargeRelease:
     def hold_turn(self,p,sector,report):
         # Reject a one-frame reversal as the index folds into the palm.
         dx,dy=p[8][0]-p[5][0],p[8][1]-p[5][1]
-        target=round(math.atan2(dy,dx)/(math.pi/2))%4
+        target=round(math.atan2(dy,dx)/(math.pi/4))%8
         if target==sector:
             self.turn=None
             return False
         weak=(report['joints'][0]<132 or report['index_extension_3d']<.85 or
               math.hypot(dx,dy)<.52*max(distance(p[0],p[9]),distance(p[5],p[17])))
-        wait=weak or ((target-sector)%4==2 and self.turn!=target)
+        wait=weak or ((target-sector)%8==4 and self.turn!=target)
         self.turn=None if weak else target
         return wait
 
@@ -285,14 +345,20 @@ class Controller:
         self.cfg = cfg
         self.stable = {s: Stable() for s in ('Left', 'Right')}
         self.directions = {s: Direction() for s in self.stable}
-        self.edges = {s: Edge() for s in ('bomb', 'card', 'active')}
+        self.edges = {s: Edge() for s in ('bomb', 'card')}
+        self.fun=False
+        self.toggle=Edge()
         self.double_middle=False
-        self.special_edges={k:Edge() for k in ('KP1','KP2','KP3','KP4','KP5','KP6','KP7','KP8','KP9','KPD')}
+        self.special_edges={k:Edge() for k in ('KP1','KP2','KP3','KP4','KP5','KP6','KP7','KP8','KP9','KPA','KPD')}
         self.display = {}
         self.reports = {}
         self.heart_detector = Heart()
         self.charge=ChargeRelease()
+        self.brake=ChargeRelease()
         self.modifier=Stable()
+        self.ctrl_held=False
+        self.ctrl_guard_until=-1
+        self.active_pinky=ActivePinky()
         self.special={role:Stable() for role in ('Left','Right','Both')}
         self.last_point = {s:-1e9 for s in self.stable}
 
@@ -302,7 +368,11 @@ class Controller:
         self.directions = {s: Direction() for s in self.stable}
         self.heart_detector = Heart()
         self.charge=ChargeRelease()
+        self.brake=ChargeRelease()
         self.modifier=Stable()
+        self.ctrl_held=False
+        self.ctrl_guard_until=-1
+        self.active_pinky=ActivePinky()
         self.special={role:Stable() for role in ('Left','Right','Both')}
         self.last_point = {s:-1e9 for s in self.stable}
 
@@ -310,26 +380,42 @@ class Controller:
         c, keys, pulses = self.cfg, set(), []
         heart, guard = self.heart_detector.update(hands, now, sensitivity_values(c)['heart'])
         if c.get('controls_only',False): heart,guard=False,False
-        # Only an actual heart candidate suppresses singles. Proximity alone does nothing.
-        active = {'active': heart, 'bomb': False, 'card': False}
+        available=c.get('game_bridge',False) and not c.get('controls_only')
+        if guard and (not heart or not allow_triggers):
+            self.toggle.exit_since=None
+        elif available and self.toggle.update(heart,now,c['gesture_exit_seconds'],c['trigger_cooldown_seconds']):
+            self.fun=not self.fun
+            pulses.append("KP7" if self.fun else "KP8")
+        bridge=available and self.fun
+        active={'bomb':False,'card':False}
         extra={side:extra_pose(p) for side,p in hands.items()}
-        pinky=extra.get('Right',(False,None))[0]
-        if self.modifier.update('ctrl' if pinky else 'none',now,.055)=='ctrl' and not c.get('controls_only'):
+        right=hands.get('Right')
+        pinky=right is not None and ctrl_candidate(right,self.ctrl_held)
+        eligible=pinky and not guard and not c.get('controls_only')
+        self.ctrl_held=self.modifier.update('ctrl' if eligible else 'none',now,.055)=='ctrl'
+        if self.ctrl_held:
             keys.add(c['keys']['switch'])
-        bridge=c.get('game_bridge',False) and not c.get('controls_only')
+        left=hands.get('Left') if allow_triggers and not guard and not c.get('controls_only') else None
+        if self.active_pinky.update(left,now):
+            keys.add(c['keys']['active'])
+            if bridge:
+                keys.add('KP0')  # Only entertainment mode lets Lua override Space for Telekinesis.
         prayer=bridge and len(hands)==2 and praying(*hands.values())
         middle_count=sum(pose=='middle' for _,pose in extra.values())
         if middle_count==0: self.double_middle=False
         if middle_count==2 and bridge: self.double_middle=True
         both=None
-        if bridge and len(hands)==2:
-            if middle_count==2: both='KP9'
+        if bridge and len(hands)==2 and not guard:
+            if middle_count==2:
+                guard=True
+                axes=[(p[12][0]-p[9][0],p[12][1]-p[9][1]) for p in hands.values()]
+                if all(y>abs(x) for x,y in axes): both='KP9'
+                elif all(-y>abs(x) for x,y in axes): both='KPA'
             elif belial_pose(*hands.values()): both='KPD'
             elif prayer: both='KP5'
         if both:
             keys.clear()
             guard=True
-            active['active']=False
             self.heart_detector.since=None
         special_keys={'Left':{'middle':'KP2','finger_heart':'KP3','palm':'KP6'},
                       'Right':{'middle':'KP1','finger_heart':'KP4'}}
@@ -341,7 +427,7 @@ class Controller:
             if pose=='middle' and self.double_middle: pose=None
             candidates[side]=special_keys[side].get(pose) if bridge and not guard else None
         labels={'KP1':'右中指','KP2':'左中指','KP3':'左指心','KP4':'右指心','KP5':'双手合十',
-                'KP6':'左掌','KP7':'点赞','KP8':'倒赞','KP9':'数据破解','KPD':'彼列之书'}
+                'KP6':'左掌','KP7':'点赞','KP8':'倒赞','KPA':'阿撒泻勒的魂石','KP9':'数据破解','KPD':'彼列之书'}
         self.special_status=' / '.join(labels[k] for k in candidates.values() if k)
         confirmed=set()
         for side,k in candidates.items():
@@ -360,17 +446,31 @@ class Controller:
             thresholds, delays = gesture_profile(c, side, GESTURE_DEFAULTS)
             report=self.reports[side]={}
             grace=c.get('uncertain_hold_seconds',.1) if p is not None else c.get('lost_hold_seconds',.04)
-            prior=now-self.last_point[side]<=grace and self.directions[side].sector is not None
+            prior=bool(hands) and now-self.last_point[side]<=grace and self.directions[side].sector is not None
             if prior:
                 thresholds['point_min_reach']=max(.51,thresholds['point_min_reach']-.05)
                 thresholds['point_min_pip_angle']=max(95,thresholds['point_min_pip_angle']-10)
                 thresholds['point_other_max_reach']=min(.98,thresholds['point_other_max_reach']+.035)
-            raw = classify(p, thresholds, report, side=="Right" and pinky) if p is not None else 'none'
+            raw = classify(p, thresholds, report, extra[side][0]) if p is not None else 'none'
+            if side=='Right' and p is not None:
+                report.update(ctrl_candidate=pinky,ctrl_held=self.ctrl_held)
+                if pinky and report['joints'][0]<125:
+                    self.ctrl_guard_until=now+.4
+                # Suppress folded-index shots even during Ctrl confirmation.
+                if pinky or extra[side][0] or now<self.ctrl_guard_until or report['joints'][0]<75:
+                    if report['joints'][0]<125 or report['reach'][0]<.80:
+                        prior=False
+                        if raw=='point':
+                            raw='none'
+                            report['failures'].insert(0,'食指未伸直，阻止误射')
+                            self.stable[side]=Stable()
             if candidates[side]:
                 raw='special'
             delay = delays.get(raw, c.get('gesture_confirm_by_name', {}).get(raw, c['gesture_confirm_seconds']))
             if raw=='point' and sensitivity_values(c)['move' if side=='Left' else 'shoot']>=90 and report['reach'][0]>=.88 and report['joints'][0]>=150 and delay<=.03:
                 delay=0
+            if side=='Right' and raw=='point' and not prior and not pinky and now<self.ctrl_guard_until:
+                delay=max(delay,.065)
             stable=self.stable[side]
             if raw=='peace':
                 factor={'clear':.34,'normal':.51,'borderline':.76}[report['peace_quality']]
@@ -394,6 +494,17 @@ class Controller:
                     gesture='point~'
                     direction=self.directions[side].sector
             shot_hint=''
+            if side=='Left':
+                hint=self.brake.update(p,now,report,raw=='point' and not guard)
+                report['thumb_locked']=self.brake.locked
+                if self.brake.locked and gesture in ('point','point~'):
+                    gesture='released'
+                    direction=None
+                    shot_hint='左拇指急停，收回恢复移动'
+                elif hint and gesture=='point':
+                    direction=self.directions[side].sector if prior else None
+                    gesture='point~' if direction is not None else 'released'
+                    shot_hint='左拇指急停确认中'
             if side=='Right' and c.get('thumb_release',True):
                 shot_hint=self.charge.update(p,now,report,raw=='point' and not guard)
                 report['thumb_locked']=self.charge.locked
@@ -411,10 +522,15 @@ class Controller:
                 elif not prior or gesture!='point':
                     self.charge.turn=None
             if gesture == 'point':
-                direction = self.directions[side].update((p[8][0]-p[5][0], p[8][1]-p[5][1]), 8 if side == 'Left' else 4, c['direction']['alpha'], c['direction']['hysteresis_degrees'], c['direction'].get('fast_turn_degrees',75))
+                tracker=self.directions[side]
+                margin=c['direction']['hysteresis_degrees']
+                if side=='Right':
+                    margin=min(margin,5)
+                direction=tracker.update((p[8][0]-p[5][0], p[8][1]-p[5][1]),8,c['direction']['alpha'],margin,c['direction'].get('fast_turn_degrees',75),
+                                         outward=4 if side=='Left' else 0)
                 self.last_point[side]=now
             if gesture in ('point','point~'):
-                names = [('right',), ('right','down'), ('down',), ('left','down'), ('left',), ('left','up'), ('up',), ('right','up')] if side == 'Left' else [('right',), ('down',), ('left',), ('up',)]
+                names = [('right',), ('right','down'), ('down',), ('left','down'), ('left',), ('left','up'), ('up',), ('right','up')]
                 if direction is not None:
                     keys.update(c['keys']['move' if side == 'Left' else 'shoot'][n] for n in names[direction])
             else:
@@ -424,7 +540,7 @@ class Controller:
                 active['bomb' if side == 'Left' else 'card'] = gesture == 'peace'
 
             if both: reason=labels[both]
-            elif guard: reason='爱心候选优先'
+            elif guard: reason='双中指方向需一致' if middle_count==2 else '爱心候选优先'
             elif raw=='special': reason=labels[candidates[side]]
             elif p is None: reason='未匹配到手'
             elif raw=='peace': reason='比耶已确认' if gesture=='peace' else '等待比耶确认'
@@ -444,7 +560,7 @@ class Controller:
                 continue
             # Raw gestures keep the latch during confirmation jitter.
             side = 'Left' if name == 'bomb' else 'Right'
-            raw_active = guard if name=='active' else self.display[side][0] == 'peace'
+            raw_active = self.display[side][0] == 'peace'
             if not active[name] and raw_active:
                 edge.exit_since = None
                 continue
@@ -457,7 +573,13 @@ class Controller:
 
     def stop_side(self,side):
         """Clear uncertain continuous output without resetting the other role or latches."""
+        if side=='Left':
+            self.brake.since=None
+            self.active_pinky=ActivePinky()
         if side=='Right':
+            self.modifier=Stable()
+            self.ctrl_held=False
+            self.ctrl_guard_until=-1
             self.charge.since=None
             self.charge.turn=None
         self.stable[side]=Stable()
@@ -467,7 +589,6 @@ class Controller:
 
 class KeyState:
     def __init__(self, backend, shoot_keys=('LEFT','RIGHT','UP','DOWN'), overlap=.020):
-        self.bridge_active=None
         self.shoot_keys=set(shoot_keys)
         self.overlap=overlap
         self.current_shot=None
@@ -499,17 +620,17 @@ class KeyState:
         # Keep one direction down across a continuous turn. The safety loop
         # expires the previous key even if no camera frame arrives meanwhile.
         shots=target & self.shoot_keys
-        shot=next(iter(shots)) if len(shots)==1 else None
+        shot=frozenset(shots)
         if shot!=self.current_shot:
-            self.old_shot=self.current_shot if shot and self.current_shot in self.held else None
+            self.old_shot=(self.current_shot & self.held) if shot and self.current_shot and shot.isdisjoint(self.current_shot) else None
             self.turn_until=now+self.overlap
             self.current_shot=shot
         if self.old_shot:
             if now<self.turn_until:
-                target.add(self.old_shot)
+                target.update(self.old_shot)
             else:
                 self.old_shot=None
-        if self.bridge_active in self.pulses or any(k.startswith('KP') for k in self.pulses):
+        if any(k.startswith('KP') for k in self.pulses):
             target.add('KP0')
         for key in sorted(self.held-target,key=lambda k:k in ('LCTRL','KP0')):
             self.backend.send(key, False)

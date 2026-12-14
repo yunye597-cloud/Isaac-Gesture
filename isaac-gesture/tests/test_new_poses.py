@@ -5,6 +5,7 @@ from test_core import hand,CFG
 class NewPoses(unittest.TestCase):
     def setUp(self):
         self.c=Controller(dict(CFG,game_bridge=True))
+        self.c.fun=True
 
     def test_thumb(self):
         for dy,key in [(-1,'KP7'),(1,'KP8')]:
@@ -12,6 +13,7 @@ class NewPoses(unittest.TestCase):
             for i in range(1,5): p[i]=(-65,-60+dy*(i-2)*27,0)
             h={'Left':p}
             self.c=Controller(dict(CFG,game_bridge=True))
+            self.c.fun=True
             self.c.step(h,0)
             self.assertEqual(self.c.step(h,.3),(set(),[key]))
             self.assertFalse(self.c.step(h,.9)[1])
@@ -24,7 +26,7 @@ class NewPoses(unittest.TestCase):
         p[9:13]=hand('open')[9:13]
         h={'Left':p,'Right':p}
         self.c.step(h,0)
-        self.assertEqual(self.c.step(h,.5),(set(),['KP9']))
+        self.assertEqual(self.c.step(h,.5),(set(),['KPA']))
         for t in (.6,1.2): self.assertEqual(self.c.step({'Left':p},t)[1],[])
 
     def test_belial(self):
