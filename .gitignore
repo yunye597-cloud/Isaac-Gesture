@@ -1,0 +1,12 @@
+.deps/
+.python-path.txt
+logs/
+__pycache__/
+*.pyc
+*.task
+*.exe
+*.zip
+*.lnk
+*.log
+*.jsonl
+.env

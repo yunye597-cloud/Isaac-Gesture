@@ -1,0 +1,10 @@
+Windows 11 x64，适用于已安装以撒 Repentance+ 的玩家。
+关闭游戏和旧控制器后运行安装程序，确认游戏路径。若写入游戏 mods 目录失败，请检查该目录权限。
+首次进入游戏，在 Mods 菜单确认 Isaac Gesture Bridge 已启用。请勿重复启用工坊副本。
+选择自动联动后，Windows 登录时会启动等待助手。游戏加载 Mod 后启用摄像头，退出游戏时停止识别。
+未选择自动联动可用桌面快捷方式启动。安装目录在 %LOCALAPPDATA%\IsaacGestureLocal。
+start_debug.bat 只做安全预览。Ctrl+Alt+P 暂停，Ctrl+Alt+H 隐藏预览，隐藏仍使用摄像头。
+左食指移动，右食指射击，握拳停止。左手 V 放炸弹，右手 V 使用卡牌，双手爱心使用主动。
+识别在本地完成。程序读取游戏日志，在游戏前台模拟按键，诊断数据保存在 logs 中。
+升级前退出游戏及控制器，到 Windows 已安装的应用卸载旧版。配置保留在 %LOCALAPPDATA%\IsaacGestureLocal.config.json。
+已有相同 main.lua 的 Mod 会沿用并在卸载后保留。旧联动快捷方式在切换后备份，卸载恢复后下次登录生效。

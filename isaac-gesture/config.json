@@ -1,0 +1,74 @@
+{
+  "game_bridge": true,
+  "camera_index": 0,
+  "hotkey_key": "P",
+  "camera_width": 640,
+  "camera_height": 480,
+  "swap_handedness": true,
+  "handedness_confidence": 0.7,
+  "gesture_confirm_seconds": 0.12,
+  "sensitivity": {
+    "move": 100,
+    "shoot": 100,
+    "peace": 64,
+    "heart": 50
+  },
+  "gesture_confirm_by_name": {
+    "point": 0.04,
+    "peace": 0.35,
+    "open": 0.2
+  },
+  "gesture_thresholds": {
+    "point_min_reach": 0.68,
+    "point_min_pip_angle": 125,
+    "point_other_max_reach": 0.85,
+    "peace_min_reach": 0.92,
+    "peace_min_joint_angle": 160,
+    "peace_folded_max_reach": 0.62,
+    "peace_min_spread_degrees": 15,
+    "peace_min_tip_gap_palm_ratio": 0.45
+  },
+  "gesture_exit_seconds": 0.18,
+  "trigger_cooldown_seconds": 0.65,
+  "pulse_seconds": 0.08,
+  "watchdog_seconds": 0.18,
+  "direction": {
+    "alpha": 0.45,
+    "hysteresis_degrees": 10,
+    "fast_turn_degrees": 40
+  },
+  "game_executables": [
+    "isaac-ng.exe",
+    "isaac.exe"
+  ],
+  "keys": {
+    "move": {
+      "up": "W",
+      "down": "S",
+      "left": "A",
+      "right": "D"
+    },
+    "shoot": {
+      "up": "UP",
+      "down": "DOWN",
+      "left": "LEFT",
+      "right": "RIGHT"
+    },
+    "active": "SPACE",
+    "card": "Q",
+    "bomb": "E",
+    "switch": "LCTRL"
+  },
+  "camera_fps": 60,
+  "role_match_distance": 1.8,
+  "ime_grace_seconds": 0.55,
+  "uncertain_hold_seconds": 0.10,
+  "thumb_release": true,
+  "shoot_overlap_seconds": 0.020,
+  "lost_hold_seconds": 0.04,
+  "modifier_release_seconds": 0.08,
+  "block_chinese_ime": true,
+  "auto_english_ime": true,
+  "role_recent_seconds": 0.35,
+  "role_reacquire_seconds": 0.12
+}

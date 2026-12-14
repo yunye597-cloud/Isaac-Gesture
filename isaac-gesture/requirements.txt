@@ -1,0 +1,9 @@
+# MediaPipe 0.10.21 supports CPython 3.10-3.12 on Windows x64.
+# Install only ONE OpenCV wheel (contrib also provides cv2).
+mediapipe==0.10.21
+opencv-contrib-python==4.11.0.86
+numpy==1.26.4
+Pillow>=10,<14
+# MediaPipe declares these dependencies; constrain them to the NumPy 1.x line.
+jax==0.4.35
+jaxlib==0.4.35
